@@ -412,30 +412,181 @@ function createEsaChart(state, tuitionValue) {
     return esaChart;
 }
 
-// Initialize 3D chart (placeholder for now)
+// Global variable to track if 3D chart has been created
+let is3DChartCreated = false;
+
+// Initialize 3D chart with Plotly.js
 function init3DChart() {
     const surfaceChartDiv = document.getElementById('surface-chart');
-    surfaceChartDiv.innerHTML = '<div class="alert alert-info">Loading 3D visualization libraries...</div>';
+    surfaceChartDiv.innerHTML = '<div class="alert alert-info">Generating 3D surface plot...</div>';
     
-    // This is a placeholder - in a real implementation, we would:
-    // 1. Load a 3D visualization library like Plotly.js or Three.js
-    // 2. Process the data to create a 3D surface
-    // 3. Render the 3D surface with tuition and ESA as X/Y axes and household count as Z
+    // Show the refresh button once chart is being created
+    document.getElementById('refresh-3d-chart').style.display = 'inline-block';
     
-    setTimeout(() => {
-        surfaceChartDiv.innerHTML = `
-            <div class="alert alert-success">
-                <h5>3D Visualization Concept</h5>
-                <p>In the full implementation, this would show a 3D surface where:</p>
-                <ul>
-                    <li>X-axis: Tuition values ($20k-$75k)</li>
-                    <li>Y-axis: ESA values ($5k-$10k)</li>
-                    <li>Z-axis: Number of households above threshold</li>
-                </ul>
-                <p>This would allow visualization of how both parameters affect household counts simultaneously.</p>
-            </div>
-        `;
-    }, 1500);
+    // Get the selected state
+    const state = stateSelect.value;
+    if (!state) {
+        surfaceChartDiv.innerHTML = '<div class="alert alert-warning">Please select a state first</div>';
+        return;
+    }
+    
+    // Make sure data is loaded
+    if (!dataLoaded || !csvData) {
+        surfaceChartDiv.innerHTML = '<div class="alert alert-warning">Data is still loading. Please wait.</div>';
+        return;
+    }
+    
+    // Filter data for the selected state
+    const stateData = csvData.filter(row => row.State === state);
+    if (stateData.length === 0) {
+        surfaceChartDiv.innerHTML = '<div class="alert alert-danger">No data available for selected state</div>';
+        return;
+    }
+    
+    // Create arrays for the 3D surface plot
+    const tuitionValues = [...new Set(stateData.map(row => parseFloat(row['Proposed Tuition'])))].sort((a, b) => a - b);
+    const esaValues = [...new Set(stateData.map(row => parseFloat(row['ESA Value'])))].sort((a, b) => a - b);
+    
+    // Log data for debugging
+    console.log('State data sample:', stateData.slice(0, 3));
+    console.log('Tuition values:', tuitionValues);
+    console.log('ESA values:', esaValues);
+    
+    // Create z-value arrays for both metrics
+    const zProposed = [];
+    const zESA = [];
+    
+    // For each ESA value, create a row of household counts for each tuition value
+    esaValues.forEach(esa => {
+        const proposedRow = [];
+        const esaRow = [];
+        
+        tuitionValues.forEach(tuition => {
+            // Find the matching data row
+            const dataRow = stateData.find(row => 
+                parseFloat(row['Proposed Tuition']) === tuition && 
+                parseFloat(row['ESA Value']) === esa
+            );
+            
+            if (dataRow) {
+                // Parse the household count values, handling different data types
+                let proposedCount, esaCount;
+                
+                // Check if the values exist and handle different data types
+                const proposedValue = dataRow['Households >= Proposed Income'];
+                const esaValue = dataRow['Households >= ESA Income'];
+                
+                // Log the actual values and types for debugging
+                console.log('Proposed value:', proposedValue, 'type:', typeof proposedValue);
+                console.log('ESA value:', esaValue, 'type:', typeof esaValue);
+                
+                // Safe parsing regardless of type
+                if (typeof proposedValue === 'string') {
+                    proposedCount = parseInt(proposedValue.replace(/,/g, ''));
+                } else {
+                    proposedCount = parseInt(proposedValue);
+                }
+                
+                if (typeof esaValue === 'string') {
+                    esaCount = parseInt(esaValue.replace(/,/g, ''));
+                } else {
+                    esaCount = parseInt(esaValue);
+                }
+                
+                proposedRow.push(proposedCount);
+                esaRow.push(esaCount);
+            } else {
+                proposedRow.push(null);
+                esaRow.push(null);
+            }
+        });
+        
+        zProposed.push(proposedRow);
+        zESA.push(esaRow);
+    });
+    
+    // Clear the container and prepare for Plotly
+    surfaceChartDiv.innerHTML = '';
+    surfaceChartDiv.style.height = '100%';
+    surfaceChartDiv.style.width = '100%';
+    surfaceChartDiv.className = ''; // Remove flex classes that might interfere with Plotly
+    
+    // Create the 3D surface plots
+    const data = [
+        {
+            type: 'surface',
+            x: tuitionValues,
+            y: esaValues,
+            z: zProposed,
+            colorscale: 'Viridis',
+            name: 'Households ≥ 10× Tuition',
+            showscale: false,
+            opacity: 0.9,
+            contours: {
+                z: {
+                    show: true,
+                    usecolormap: true,
+                    highlightcolor: "#42f5ef",
+                    project: {z: true}
+                }
+            }
+        },
+        {
+            type: 'surface',
+            x: tuitionValues,
+            y: esaValues,
+            z: zESA,
+            colorscale: 'Cividis',
+            name: 'Households ≥ 10× New Tuition',
+            showscale: false,
+            opacity: 0.8,
+            contours: {
+                z: {
+                    show: true,
+                    usecolormap: true,
+                    highlightcolor: "#f542f5",
+                    project: {z: true}
+                }
+            }
+        }
+    ];
+    
+    const layout = {
+        title: `3D Surface Plot for ${state}`,
+        autosize: true,
+        margin: {l: 10, r: 10, b: 40, t: 60, pad: 0},
+        scene: {
+            xaxis: {title: 'Proposed Tuition ($)'},
+            yaxis: {title: 'ESA Value ($)'},
+            zaxis: {title: 'Number of Households'},
+            camera: {
+                eye: {x: 1.5, y: 1.5, z: 1}
+            }
+        },
+        legend: {
+            x: 0,
+            y: 1,
+            traceorder: 'normal',
+            font: {size: 12},
+            bgcolor: 'rgba(255,255,255,0.5)'
+        },
+        width: null,  // Let Plotly use container width
+        height: null  // Let Plotly use container height
+    };
+    
+    const config = {
+        responsive: true,
+        displayModeBar: true,
+        displaylogo: false,
+        scrollZoom: true,
+        modeBarButtonsToRemove: ['toImage', 'sendDataToCloud'],
+        modeBarButtonsToAdd: ['resetCameraLastSave3d']
+    };
+    
+    Plotly.newPlot(surfaceChartDiv, data, layout, config);
+    
+    // Mark that the 3D chart has been created
+    is3DChartCreated = true;
 }
 
 // Initialize the application
@@ -460,5 +611,12 @@ document.addEventListener('DOMContentLoaded', function() {
     // Add event listener for 3D chart button
     document.getElementById('load-3d-chart').addEventListener('click', function() {
         init3DChart();
+    });
+    
+    // Add event listener for 3D chart refresh button
+    document.getElementById('refresh-3d-chart').addEventListener('click', function() {
+        if (is3DChartCreated) {
+            init3DChart(); // Regenerate the chart with current state selection
+        }
     });
 });
