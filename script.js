@@ -2,6 +2,8 @@
 let csvData = [];
 let states = [];
 let dataLoaded = false;
+let tuitionChart = null;
+let esaChart = null;
 
 // Constants for input validation
 const MIN_TUITION = 20000;
@@ -223,11 +225,218 @@ calculatorForm.addEventListener('submit', function(event) {
         if (results) {
             resultsCard.style.display = 'block';
             errorCard.style.display = 'none';
+            
+            // Show charts container
+            document.getElementById('charts-container').style.display = 'block';
+            
+            // Create charts
+            createTuitionChart(state, esaValue);
+            createEsaChart(state, proposedTuition);
         }
         
         showLoading(false);
     }, 100);
 });
+
+// Create tuition chart - shows households vs tuition for fixed ESA
+function createTuitionChart(state, esaValue) {
+    // Get all tuition values for this state and ESA
+    const tuitionData = csvData.filter(row => 
+        row.State === state && 
+        row['ESA Value'] === esaValue
+    ).sort((a, b) => a['Proposed Tuition'] - b['Proposed Tuition']);
+    
+    if (tuitionData.length === 0) {
+        return null;
+    }
+    
+    const tuitionValues = tuitionData.map(row => row['Proposed Tuition']);
+    const proposedIncomeHouseholds = tuitionData.map(row => row['Households >= Proposed Income']);
+    const esaIncomeHouseholds = tuitionData.map(row => row['Households >= ESA Income']);
+    
+    const ctx = document.getElementById('tuition-chart').getContext('2d');
+    
+    // Destroy existing chart if it exists
+    if (tuitionChart) {
+        tuitionChart.destroy();
+    }
+    
+    // Create new chart
+    tuitionChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: tuitionValues.map(value => formatCurrency(value)),
+            datasets: [
+                {
+                    label: 'Households ≥ 10× Tuition',
+                    data: proposedIncomeHouseholds,
+                    borderColor: 'rgba(75, 192, 192, 1)',
+                    backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                    tension: 0.1
+                },
+                {
+                    label: 'Households ≥ 10× New Tuition',
+                    data: esaIncomeHouseholds,
+                    borderColor: 'rgba(153, 102, 255, 1)',
+                    backgroundColor: 'rgba(153, 102, 255, 0.2)',
+                    tension: 0.1
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Number of Households'
+                    },
+                    ticks: {
+                        callback: function(value) {
+                            return formatNumber(value);
+                        }
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Proposed Tuition (ESA Value: ' + formatCurrency(esaValue) + ')'
+                    }
+                }
+            },
+            plugins: {
+                title: {
+                    display: true,
+                    text: state + ': Household Counts by Tuition Level'
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return context.dataset.label + ': ' + formatNumber(context.raw);
+                        }
+                    }
+                }
+            }
+        }
+    });
+    
+    return tuitionChart;
+}
+
+// Create ESA chart - shows households vs ESA for fixed tuition
+function createEsaChart(state, tuitionValue) {
+    // Get all ESA values for this state and tuition
+    const esaData = csvData.filter(row => 
+        row.State === state && 
+        row['Proposed Tuition'] === tuitionValue
+    ).sort((a, b) => a['ESA Value'] - b['ESA Value']);
+    
+    if (esaData.length === 0) {
+        return null;
+    }
+    
+    const esaValues = esaData.map(row => row['ESA Value']);
+    const proposedIncomeHouseholds = esaData.map(row => row['Households >= Proposed Income']);
+    const esaIncomeHouseholds = esaData.map(row => row['Households >= ESA Income']);
+    
+    const ctx = document.getElementById('esa-chart').getContext('2d');
+    
+    // Destroy existing chart if it exists
+    if (esaChart) {
+        esaChart.destroy();
+    }
+    
+    // Create new chart
+    esaChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: esaValues.map(value => formatCurrency(value)),
+            datasets: [
+                {
+                    label: 'Households ≥ 10× Tuition',
+                    data: proposedIncomeHouseholds,
+                    borderColor: 'rgba(75, 192, 192, 1)',
+                    backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                    tension: 0.1
+                },
+                {
+                    label: 'Households ≥ 10× New Tuition',
+                    data: esaIncomeHouseholds,
+                    borderColor: 'rgba(153, 102, 255, 1)',
+                    backgroundColor: 'rgba(153, 102, 255, 0.2)',
+                    tension: 0.1
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Number of Households'
+                    },
+                    ticks: {
+                        callback: function(value) {
+                            return formatNumber(value);
+                        }
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'ESA Value (Proposed Tuition: ' + formatCurrency(tuitionValue) + ')'
+                    }
+                }
+            },
+            plugins: {
+                title: {
+                    display: true,
+                    text: state + ': Household Counts by ESA Value'
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return context.dataset.label + ': ' + formatNumber(context.raw);
+                        }
+                    }
+                }
+            }
+        }
+    });
+    
+    return esaChart;
+}
+
+// Initialize 3D chart (placeholder for now)
+function init3DChart() {
+    const surfaceChartDiv = document.getElementById('surface-chart');
+    surfaceChartDiv.innerHTML = '<div class="alert alert-info">Loading 3D visualization libraries...</div>';
+    
+    // This is a placeholder - in a real implementation, we would:
+    // 1. Load a 3D visualization library like Plotly.js or Three.js
+    // 2. Process the data to create a 3D surface
+    // 3. Render the 3D surface with tuition and ESA as X/Y axes and household count as Z
+    
+    setTimeout(() => {
+        surfaceChartDiv.innerHTML = `
+            <div class="alert alert-success">
+                <h5>3D Visualization Concept</h5>
+                <p>In the full implementation, this would show a 3D surface where:</p>
+                <ul>
+                    <li>X-axis: Tuition values ($20k-$75k)</li>
+                    <li>Y-axis: ESA values ($5k-$10k)</li>
+                    <li>Z-axis: Number of households above threshold</li>
+                </ul>
+                <p>This would allow visualization of how both parameters affect household counts simultaneously.</p>
+            </div>
+        `;
+    }, 1500);
+}
 
 // Initialize the application
 document.addEventListener('DOMContentLoaded', function() {
@@ -242,4 +451,14 @@ document.addEventListener('DOMContentLoaded', function() {
     esaInput.min = MIN_ESA;
     esaInput.max = MAX_ESA;
     esaInput.step = ESA_STEP;
+    
+    // Add Bootstrap JS for tabs
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js';
+    document.body.appendChild(script);
+    
+    // Add event listener for 3D chart button
+    document.getElementById('load-3d-chart').addEventListener('click', function() {
+        init3DChart();
+    });
 });
